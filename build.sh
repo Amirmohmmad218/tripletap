@@ -60,8 +60,8 @@ android {
         applicationId 'com.example.tripletap'
         minSdk 26
         targetSdk 34
-        versionCode 3
-        versionName '1.2'
+        versionCode 5
+        versionName '1.4'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -192,17 +192,30 @@ class TapService : AccessibilityService() {
 
         button = Button(this)
         button.text = "SET"
-        button.setOnClickListener {
-            if (editing) setEditing(false) else fire()
-        }
-        button.setOnLongClickListener {
+        val editAgain = Runnable {
+            pending = 0
             setEditing(true)
+        }
+        // react as soon as the finger goes down, even if other fingers are held
+        button.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (editing) setEditing(false)
+                    else {
+                        fire()
+                        handler.postDelayed(editAgain, 700)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    handler.removeCallbacks(editAgain)
+            }
             true
         }
         val p = LayoutParams(
             LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
             LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
+            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_SPLIT_TOUCH,
+            PixelFormat.TRANSLUCENT)
         p.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         wm.addView(button, p)
     }
@@ -247,7 +260,7 @@ class TapService : AccessibilityService() {
     }
 
     private fun done() {
-        pending--
+        if (pending > 0) pending--
         retries = 0
         handler.postDelayed({ tapNext() }, GAP_MS)
     }
